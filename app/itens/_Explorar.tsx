@@ -340,7 +340,8 @@ export async function Explorar({ searchParams, viaSlug = false, intro, heading }
       {/* P2-53 — Pull-to-refresh wrapper (mobile) */}
       <PullToRefresh>
       <main className="container py-6">
-        <h1 className="sr-only">
+        {/* `heading` só vem da página categoria+cidade: ali o título é visível. */}
+        <h1 className={heading ? "mb-3 font-display text-xl font-bold text-primary sm:text-2xl" : "sr-only"}>
           {heading ?? (categoriaAtiva ? `Alugar ${categoriaAtiva.name}` : EXPLORAR_TITLE)}
         </h1>
 
