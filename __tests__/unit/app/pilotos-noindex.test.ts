@@ -8,8 +8,8 @@
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
-    item:     { findMany: jest.fn().mockResolvedValue([]) },
-    category: { findMany: jest.fn().mockResolvedValue([{ slug: "ferramentas" }]) },
+    item:     { findMany: jest.fn().mockResolvedValue([]), groupBy: jest.fn().mockResolvedValue([]) },
+    category: { findMany: jest.fn().mockResolvedValue([{ id: "c1", slug: "ferramentas" }]) },
     user:     { findMany: jest.fn().mockResolvedValue([]) },
   },
 }))
