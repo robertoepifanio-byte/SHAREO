@@ -5,11 +5,13 @@ import { prisma } from "@/lib/prisma"
 import { PILOT_CITIES, getPilotCity } from "@/lib/pilot-cities"
 import { normalizePlace } from "@/lib/geo/normalize-place"
 import { FounderCaptureForm } from "@/components/home/FounderCaptureForm"
+import { APP_URL } from "@/lib/app-url"
+import { pilotSeoText } from "@/lib/seo-text"
 
 // ISR: as landings mudam pouco; revalida a cada hora.
 export const revalidate = 3600
 
-const BASE = process.env.NEXT_PUBLIC_APP_URL || "https://shareo-rouge.vercel.app"
+const BASE = APP_URL
 
 export function generateStaticParams() {
   return PILOT_CITIES.map((c) => ({ cidade: c.slug }))
@@ -22,13 +24,14 @@ export async function generateMetadata(
   const city = getPilotCity(cidade)
   if (!city) return { title: "Cidade não encontrada — Shareo" }
 
-  const title = `Shareo está chegando em ${city.name} (${city.uf}) — entre na lista`
-  const description = `Ganhe renda com o que está parado em casa ou alugue o que precisa de quem é perto de você em ${city.name}. Quanto mais gente de ${city.name} entrar, mais cedo o Shareo abre aí.`
+  const { title, description } = pilotSeoText(city)
   const url = `${BASE}/pilotos/${city.slug}`
 
   return {
     title,
     description,
+    // Em desuso: fora do índice e do sitemap (ver app/pilotos/page.tsx).
+    robots: { index: false, follow: true },
     alternates: { canonical: url },
     openGraph: { title, description, url, type: "website" },
     twitter:   { card: "summary_large_image", title, description },

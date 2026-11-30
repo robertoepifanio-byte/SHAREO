@@ -5,21 +5,25 @@ import { prisma } from "@/lib/prisma"
 import { PILOT_CITIES } from "@/lib/pilot-cities"
 import { normalizePlace } from "@/lib/geo/normalize-place"
 import { jsonLdScript } from "@/lib/jsonLd"
+import { APP_URL } from "@/lib/app-url"
 
 // Mesmo ISR da landing de cidade: o conteúdo muda pouco e a contagem tem cache
 // próprio, invalidado pela tag "founders".
 export const revalidate = 3600
 
-const BASE = process.env.NEXT_PUBLIC_APP_URL || "https://shareo-rouge.vercel.app"
+const BASE = APP_URL
 
 const TITLE = "Onde o Shareo vai abrir primeiro — entre na lista da sua cidade"
 const DESCRIPTION =
   "Estas são as cidades candidatas a receber o Shareo primeiro. Quanto mais gente " +
   "de uma cidade entra na lista, mais cedo abrimos por lá. Veja se a sua está aqui."
 
+// Landings de captura em desuso (decisão do fundador, 01/11/2026): ficam no ar para quem já tem o link,
+// mas fora do índice e do sitemap — ~240 palavras com 74% de similaridade entre as 14 viram conteúdo fino.
 export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
+  robots: { index: false, follow: true },
   alternates: { canonical: `${BASE}/pilotos` },
   openGraph: { title: TITLE, description: DESCRIPTION, url: `${BASE}/pilotos`, type: "website" },
   twitter:   { card: "summary_large_image", title: TITLE, description: DESCRIPTION },

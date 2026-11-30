@@ -3,7 +3,7 @@ import { NextResponse, after } from "next/server"
 import { requireAdminApi } from "@/lib/auth/require-admin"
 import { prisma } from "@/lib/prisma"
 import { criarPayoutDaReserva } from "@/lib/payout"
-import { emitCancellationRefund } from "@/lib/payments/refund"
+import { emitCancellationRefund, recordRefundFailure } from "@/lib/payments/refund"
 import { getPlatformFeeRate, calcSplit } from "@/lib/platform-config"
 import { formatPrice } from "@/utils/format"
 import { prazoParaContestar } from "@/lib/prazoContestacao"
@@ -118,6 +118,17 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         )
       }
     }
+
+    // Mesma guarda para o estorno INTEGRAL: uma reserva paga sem cobrança na
+    // Stripe gravaria `refundAmount: totalPrice` (abaixo) e nunca teria como
+    // emitir o refund — o banco diria "reembolsado 100%" com o dinheiro retido.
+    // Fica ANTES da escrita pela mesma razão que o guard do parcial.
+    if (action === "resolve_cancelled" && booking.paymentStatus === "PAID" && !booking.stripePaymentIntentId) {
+      return NextResponse.json(
+        { error: { code: "SEM_COBRANCA", message: "A reserva não tem cobrança na Stripe para estornar." } },
+        { status: 422 },
+      )
+    }
     // Um desfecho, duas consequências: onde a RESERVA para e como a DISPUTA
     // fecha. Ficam na mesma tabela para não poderem divergir — dois ternários
     // sobre `action` são duas chances de alguém corrigir só um deles.
@@ -136,45 +147,65 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const { nextStatus, disputeStatus } = OUTCOME[action]
     const adminId = session.user.id
 
-    const updated = await prisma.booking.update({
-      where: { id },
-      data:  {
-        // Só grava `status` quando o desfecho de fato move a locação. Em
-        // dismiss_dispute a reserva fica exatamente onde estava.
-        ...(nextStatus && { status: nextStatus }),
-        // A disputa é encerrada junto com o desfecho. Campo separado do
-        // `status` desde 01/09/2026: quem lê a fila do admin, o gate do
-        // repasse e o selo da tela olham `disputeStatus`, não `status`.
-        disputeStatus,
-        disputeResolvedAt: new Date(),
-        ...(nextStatus === "CANCELLED" && {
-          cancelledAt:   new Date(),
-          cancelledById: adminId,
-          cancelReason:  adminNote ?? "Resolvido pelo administrador.",
-          // 🪤 Estorno da disputa: INTEGRAL, e de propósito NÃO usa calcRefund.
-          //
-          // A escada do cancelamento (100% / 70% / 50% conforme a proximidade da
-          // retirada) pune quem desiste em cima da hora. Em disputa a demora é do
-          // processo de mediação, não do locatário — e a disputa só existe depois
-          // da retirada, então a escada quase sempre cairia em 50%. Dar 50% a
-          // quem o admin acabou de dar razão é indefensável.
-          // Decisão do fundador, 2026-08-23.
-          //
-          // Só grava se o dinheiro entrou: valor a devolver numa reserva nunca
-          // paga vira trabalho real na fila de alguém (mesma regra do #345).
-          ...(booking.paymentStatus === "PAID"
-            ? { refundAmount: booking.totalPrice, refundPercent: 100 }
-            : { refundAmount: 0, refundPercent: 0 }),
-        }),
-        ...(action === "resolve_partial" && {
-          refundAmount:  refundAmount!,
-          // Percentual para leitura humana; a fonte do valor e `refundAmount`.
-          refundPercent: Math.round((refundAmount! / booking.totalPrice) * 100),
-        }),
-        ...(nextStatus === "COMPLETED" && adminNote && {
-          ownerNote: adminNote,
-        }),
-      },
+    const dataResolucao = {
+      // Só grava `status` quando o desfecho de fato move a locação. Em
+      // dismiss_dispute a reserva fica exatamente onde estava.
+      ...(nextStatus && { status: nextStatus }),
+      // A disputa é encerrada junto com o desfecho. Campo separado do
+      // `status` desde 01/09/2026: quem lê a fila do admin, o gate do
+      // repasse e o selo da tela olham `disputeStatus`, não `status`.
+      disputeStatus,
+      disputeResolvedAt: new Date(),
+      ...(nextStatus === "CANCELLED" && {
+        cancelledAt:   new Date(),
+        cancelledById: adminId,
+        cancelReason:  adminNote ?? "Resolvido pelo administrador.",
+        // 🪤 Estorno da disputa: INTEGRAL, e de propósito NÃO usa calcRefund.
+        //
+        // A escada do cancelamento (100% / 70% / 50% conforme a proximidade da
+        // retirada) pune quem desiste em cima da hora. Em disputa a demora é do
+        // processo de mediação, não do locatário — e a disputa só existe depois
+        // da retirada, então a escada quase sempre cairia em 50%. Dar 50% a
+        // quem o admin acabou de dar razão é indefensável.
+        // Decisão do fundador, 2026-08-23.
+        //
+        // Só grava se o dinheiro entrou: valor a devolver numa reserva nunca
+        // paga vira trabalho real na fila de alguém (mesma regra do #345).
+        ...(booking.paymentStatus === "PAID"
+          ? { refundAmount: booking.totalPrice, refundPercent: 100 }
+          : { refundAmount: 0, refundPercent: 0 }),
+      }),
+      ...(action === "resolve_partial" && {
+        refundAmount:  refundAmount!,
+        // Percentual para leitura humana; a fonte do valor e `refundAmount`.
+        refundPercent: Math.round((refundAmount! / booking.totalPrice) * 100),
+      }),
+      ...(nextStatus === "COMPLETED" && adminNote && {
+        ownerNote: adminNote,
+      }),
+    }
+
+    // 🪤 #9 (Red Team 2026-10-28): escrita CONDICIONADA a disputeStatus ainda OPEN.
+    // O findUnique do topo + a validação `disputeStatus === "OPEN"` são um TOCTOU:
+    // duas resoluções concorrentes da mesma disputa (retry do navegador, dois
+    // admins, reprocessamento) leem OPEN e ambas escrevem, a 2ª sobrescrevendo a
+    // 1ª — estado misto (ex.: COMPLETED gravado sobre o CANCELLED do primeiro). O
+    // `updateMany` com o status no where torna a escrita atômica: a perdedora
+    // casa 0 linhas e sai com 409, sem tocar o registro.
+    const claimed = await prisma.booking.updateMany({
+      where: { id, disputeStatus: "OPEN" },
+      data:  dataResolucao,
+    })
+
+    if (claimed.count === 0) {
+      return NextResponse.json(
+        { error: { code: "JA_RESOLVIDA", message: "Esta disputa já foi resolvida." } },
+        { status: 409 },
+      )
+    }
+
+    const updated = await prisma.booking.findUniqueOrThrow({
+      where:  { id },
       select: { id: true, status: true, disputeStatus: true, updatedAt: true },
     })
 
@@ -214,15 +245,36 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     // O estorno em si. Depois do update e do repasse, e com o erro registrado
     // em vez de engolido: `booking.refundAmount` fica no banco como o valor
     // devido, entao um estorno recusado pela Stripe da para reprocessar.
+    //
+    // 🪤 #7 (Red Team 2026-10-28): uma falha aqui NAO pode sumir em console.error.
+    // O banco ja marcou refundAmount/refundPercent (acima) e, no integral, nao ha
+    // reverseOwnerTransfer sem o refund — divergencia silenciosa que so aparecia
+    // por reclamacao. `recordRefundFailure` loga, alerta no Sentry E enfileira um
+    // PendingRefund (follow-up do #7): o cron `refund-reconcile` reprocessa, e o
+    // valor devido segue em booking.refundAmount como rede de segurança.
+    const onRefundFail = (amount: number, motivo: "dispute-partial" | "dispute-full") => (error: unknown) =>
+      recordRefundFailure({ bookingId: id, paymentIntentId: booking.stripePaymentIntentId!, amount, motivo, error })
     if (action === "resolve_partial") {
       await emitCancellationRefund({
         bookingId:       id,
         paymentIntentId: booking.stripePaymentIntentId!,
         amount:          refundAmount!,
         motivo:          "dispute-partial",
-      }).catch((e) =>
-        console.error(`[disputa] estorno parcial de ${refundAmount} em ${id} FALHOU:`, e instanceof Error ? e.message : e)
-      )
+      }).catch(onRefundFail(refundAmount!, "dispute-partial"))
+    } else if (action === "resolve_cancelled" && booking.paymentStatus === "PAID") {
+      // 🪤 Estorno INTEGRAL da disputa — não existia. O bloco acima grava
+      // `refundAmount: totalPrice` / `refundPercent: 100`, mas nenhum
+      // `refunds.create` era emitido: o locatário via "reembolsado 100%" e o
+      // dinheiro ficava na plataforma. Simétrico ao parcial, com o mesmo
+      // tratamento do erro (loga e segue; `refundAmount` fica no banco como o
+      // valor devido para reprocessar). O guard `SEM_COBRANCA` acima garante o
+      // paymentIntentId; o webhook `charge.refunded` reverte eventual repasse.
+      await emitCancellationRefund({
+        bookingId:       id,
+        paymentIntentId: booking.stripePaymentIntentId!,
+        amount:          booking.totalPrice,
+        motivo:          "dispute-full",
+      }).catch(onRefundFail(booking.totalPrice, "dispute-full"))
     }
 
     after(() =>

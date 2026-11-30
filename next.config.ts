@@ -100,5 +100,13 @@ export default process.env.SENTRY_AUTH_TOKEN
       silent:                true,
       disableLogger:         true,
       automaticVercelMonitors: true,
+      // O client do Sentry era o maior script próprio do site (~346 KB, ~370 ms de CPU no
+      // Lighthouse mobile). `excludeTracing` tira o tracing de desempenho de TODOS os bundles
+      // (navegador, servidor e edge): ~84 KB a menos no chunk do cliente, medido em build local.
+      // A captura de erros não muda. Decisão do fundador em 01/11/2026, ciente de que o servidor
+      // também perde o tracing. Excluir debug e replay não mudava o bundle (já vinha sem eles).
+      bundleSizeOptimizations: {
+        excludeTracing: true,
+      },
     })
   : config

@@ -24,8 +24,11 @@ import { TrackEvent } from "@/components/analytics/TrackEvent"
 import { formatPrice } from "@/utils/format"
 import { RatingStars } from "@/components/ui/RatingStars"
 import { incrementViewCount } from "@/lib/viewCounter"
+import { APP_URL } from "@/lib/app-url"
+import { itemSeoText, TITLE_SUFFIX } from "@/lib/seo-text"
+import { BackToResultsLink } from "./_BackToResultsLink"
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ back?: string; publicado?: string }> }
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ publicado?: string }> }
 
 const CONDITION_LABEL: Record<string, string> = {
   NEW:       "Novo",
@@ -57,13 +60,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   })
   if (!item) return { title: "Anúncio não encontrado" }
 
-  const description = item.description.slice(0, 160)
-  const location    = [item.city, item.state].filter(Boolean).join(", ")
-  const ogImage     = item.images[0]?.url
+  const { title, description } = itemSeoText(item)
+  const ogImage = item.images[0]?.url
 
   return {
-    title:       item.title,
-    description: `${description}${location ? ` — ${location}` : ""}`,
+    title,
+    description,
     // Duas URLs servem este anúncio (id e slug). Sem canonical isso é conteúdo
     // duplicado aos olhos do buscador; com ele, os sinais de ranqueamento se
     // consolidam na forma descritiva.
@@ -73,7 +75,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       // Sem esta linha, compartilhar o anúncio no WhatsApp fixaria no preview a
       // URL que a pessoa visitou, divergindo do canonical e do JSON-LD.
       url:         canonicalItemPath(item),
-      title:       `${item.title} | ShareO`,
+      title:       `${title}${TITLE_SUFFIX}`,
       description,
       type:        "website",
       locale:      "pt_BR",
@@ -81,7 +83,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     },
     twitter: {
       card:        "summary_large_image",
-      title:       item.title,
+      title,
       description,
       ...(ogImage && { images: [ogImage] }),
     },
@@ -90,7 +92,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ItemDetailPage({ params, searchParams }: Props) {
   const [{ id }, sp] = await Promise.all([params, searchParams])
-  const backHref = sp.back ? decodeURIComponent(sp.back) : "/itens"
 
   const [item, session] = await Promise.all([
     prisma.item.findFirst({
@@ -212,7 +213,7 @@ export default async function ItemDetailPage({ params, searchParams }: Props) {
 
   const ownerLocation = [item.owner.neighborhood, item.owner.city].filter(Boolean).join(", ")
 
-  const BASE = process.env.NEXT_PUBLIC_APP_URL || "https://shareo-rouge.vercel.app"
+  const BASE = APP_URL
 
   // P1-30 — BreadcrumbList JSON-LD
   const breadcrumbJsonLd = {
@@ -252,6 +253,7 @@ export default async function ItemDetailPage({ params, searchParams }: Props) {
       "@type":         "Offer",
       priceCurrency:   "BRL",
       price:           (item.pricePerDay / 100).toFixed(2),
+      itemCondition:   "https://schema.org/UsedCondition",
       priceSpecification: {
         "@type":           "UnitPriceSpecification",
         price:             (item.pricePerDay / 100).toFixed(2),
@@ -294,12 +296,7 @@ export default async function ItemDetailPage({ params, searchParams }: Props) {
       {/* P1-33 — Barra de volta + P1-30 Breadcrumb */}
       <div className="border-b border-border bg-surface">
         <div className="container py-3 flex flex-col gap-1">
-          <Link
-            href={backHref}
-            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            ← Voltar para resultados
-          </Link>
+          <BackToResultsLink />
           {/* P1-30 — Breadcrumb acessível */}
           <nav aria-label="Breadcrumb">
             <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
@@ -339,7 +336,7 @@ export default async function ItemDetailPage({ params, searchParams }: Props) {
             <p className="text-sm font-medium text-brand">Anúncio publicado com sucesso!</p>
             <a
               href={`/itens/novo?categoriaId=${item.categoryId}&condicao=${item.condition}`}
-              className="inline-flex h-9 items-center self-start rounded-md bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 sm:self-auto whitespace-nowrap"
+              className="inline-flex h-11 items-center self-start rounded-md bg-brand px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 sm:self-auto whitespace-nowrap"
             >
               Anunciar outro item
             </a>
@@ -360,7 +357,7 @@ export default async function ItemDetailPage({ params, searchParams }: Props) {
 
             {/* Descrição */}
             <div>
-              <h2 className="mb-3 text-lg font-bold text-primary">Sobre o item</h2>
+              <h2 className="font-display mb-3 text-lg font-bold text-primary">Sobre o item</h2>
               <p className="text-sm leading-relaxed text-muted-foreground">
                 {item.description}
               </p>
@@ -389,14 +386,14 @@ export default async function ItemDetailPage({ params, searchParams }: Props) {
 
               {/* P1-22 — Calendário de disponibilidade */}
               <div className="mb-6">
-                <h2 className="mb-4 text-lg font-bold text-primary">Disponibilidade</h2>
+                <h2 className="font-display mb-4 text-lg font-bold text-primary">Disponibilidade</h2>
                 <AvailabilityCalendar itemId={item.id} />
               </div>
 
               <div className="my-6 h-px bg-border" />
 
               {/* Avaliações */}
-              <h2 className="mb-4 text-lg font-bold text-primary">
+              <h2 className="font-display mb-4 text-lg font-bold text-primary">
                 Avaliações ({item._count.reviews})
               </h2>
 
@@ -686,7 +683,7 @@ export default async function ItemDetailPage({ params, searchParams }: Props) {
         {/* Story B — outros itens do mesmo anunciante (atalho p/ montar locação multi-item) */}
         {!isOwner && ownerItems.length > 0 && (
           <section className="mt-12 border-t border-border pt-10" aria-labelledby="owner-items-heading">
-            <h2 id="owner-items-heading" className="mb-1 text-lg font-bold text-primary">
+            <h2 id="owner-items-heading" className="font-display mb-1 text-lg font-bold text-primary">
               Itens do mesmo anunciante
             </h2>
             <p className="mb-6 text-sm text-muted-foreground">
@@ -703,7 +700,7 @@ export default async function ItemDetailPage({ params, searchParams }: Props) {
         {/* P1-31 — Itens similares (exclui os do mesmo anunciante p/ não duplicar o quadro acima) */}
         {similarItems.filter((si) => !ownerItems.some((oi) => oi.id === si.id)).length > 0 && (
           <section className="mt-12 border-t border-border pt-10" aria-labelledby="similar-heading">
-            <h2 id="similar-heading" className="mb-6 text-lg font-bold text-primary">
+            <h2 id="similar-heading" className="font-display mb-6 text-lg font-bold text-primary">
               Você também pode gostar
             </h2>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-4">
