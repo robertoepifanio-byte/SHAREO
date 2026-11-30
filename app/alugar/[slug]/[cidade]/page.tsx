@@ -5,8 +5,12 @@ import { prisma } from "@/lib/prisma"
 import { APP_URL } from "@/lib/app-url"
 import { jsonLdScript } from "@/lib/jsonLd"
 import { canonicalCategoryPath } from "@/lib/category-url"
-import { canonicalCategoryCityPath, citySlug, listCategoryCities } from "@/lib/category-city"
+import {
+  canonicalCategoryCityPath, categoryCityIntro, categoryCityItemListJsonLd,
+  citySlug, listCategoryCities, listCategoryCityItems,
+} from "@/lib/category-city"
 import { clip } from "@/lib/seo-text"
+import { CategoryCityLinks } from "@/components/seo/CategoryCityLinks"
 import { Explorar, type SearchParams } from "@/app/itens/_Explorar"
 
 type Props = {
@@ -20,8 +24,9 @@ const find = cache(async (slug: string, cidade: string) => {
     select: { id: true, slug: true, name: true },
   })
   if (!categoria) return null
-  const lugar = (await listCategoryCities(categoria.id)).find((c) => citySlug(c.city, c.state) === cidade)
-  return lugar ? { categoria, lugar } : null
+  const cidades = await listCategoryCities(categoria.id)
+  const lugar = cidades.find((c) => citySlug(c.city, c.state) === cidade)
+  return lugar ? { categoria, lugar, cidades } : null
 })
 
 export async function generateMetadata({ params }: Pick<Props, "params">): Promise<Metadata> {
@@ -45,14 +50,13 @@ export default async function AlugarCategoriaCidadePage({ params, searchParams }
   // Sem `.catch`: erro de banco deve virar 5xx, não 404.
   const achou = await find(slug, cidade)
   if (!achou) notFound()
-  const { categoria, lugar } = achou
+  const { categoria, lugar, cidades } = achou
 
   const sp = await searchParams
   const nome = categoria.name.toLowerCase()
-  const intro =
-    `Procurando ${nome} para alugar em ${lugar.city}, ${lugar.state}? ` +
-    `${lugar.count === 1 ? "Há 1 anúncio disponível" : `Há ${lugar.count} anúncios disponíveis`} de pessoas da região. ` +
-    `Compare os preços por dia, veja as fotos e reserve direto pelo ShareO, sem comprar o que você usa poucas vezes.`
+  const itens = await listCategoryCityItems(categoria.id, lugar)
+  const intro = categoryCityIntro(categoria, lugar, itens)
+  const outras = cidades.filter((c) => citySlug(c.city, c.state) !== cidade)
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -67,11 +71,16 @@ export default async function AlugarCategoriaCidadePage({ params, searchParams }
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }} />
+      {itens.length > 0 && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(categoryCityItemListJsonLd(itens, APP_URL)) }} />
+      )}
       <Explorar
         searchParams={Promise.resolve({ ...sp, categoryId: categoria.id, city: lugar.city })}
         viaSlug
         intro={intro}
+        heading={`Alugar ${categoria.name} em ${lugar.city}, ${lugar.state}`}
       />
+      <CategoryCityLinks categoria={categoria} cidades={outras} titulo={`Alugar ${nome} em outras cidades`} />
     </>
   )
 }
