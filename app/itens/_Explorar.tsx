@@ -45,6 +45,8 @@ type Props = {
   viaSlug?:     boolean
   /** Parágrafo visível sob o título da vitrine de categoria (texto próprio para busca). */
   intro?:       string
+  /** H1 da vitrine quando "Alugar <categoria>" é pouco específico (ex.: com cidade). */
+  heading?:     string
 }
 
 const PAGE_SIZE = 20
@@ -63,7 +65,7 @@ function getOrderBy(sort?: string) {
   }
 }
 
-export async function Explorar({ searchParams, viaSlug = false, intro }: Props) {
+export async function Explorar({ searchParams, viaSlug = false, intro, heading }: Props) {
   const [sp, session] = await Promise.all([
     searchParams,
     auth().catch(() => null),
@@ -338,8 +340,9 @@ export async function Explorar({ searchParams, viaSlug = false, intro }: Props) 
       {/* P2-53 — Pull-to-refresh wrapper (mobile) */}
       <PullToRefresh>
       <main className="container py-6">
-        <h1 className="sr-only">
-          {categoriaAtiva ? `Alugar ${categoriaAtiva.name}` : EXPLORAR_TITLE}
+        {/* `heading` só vem da página categoria+cidade: ali o título é visível. */}
+        <h1 className={heading ? "mb-3 font-display text-xl font-bold text-primary sm:text-2xl" : "sr-only"}>
+          {heading ?? (categoriaAtiva ? `Alugar ${categoriaAtiva.name}` : EXPLORAR_TITLE)}
         </h1>
 
         {intro && page === 1 && (

@@ -3,6 +3,8 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { canonicalCategoryPath } from "@/lib/category-url"
+import { listCategoryCities } from "@/lib/category-city"
+import { CategoryCityLinks } from "@/components/seo/CategoryCityLinks"
 import { categorySeoText } from "@/lib/category-seo"
 import { Explorar, type SearchParams } from "@/app/itens/_Explorar"
 
@@ -39,5 +41,11 @@ export default async function AlugarCategoriaPage({ params, searchParams }: Prop
   if (!categoria) notFound()
 
   const sp = await searchParams
-  return <Explorar searchParams={Promise.resolve({ ...sp, categoryId: categoria.id })} viaSlug intro={categorySeoText(categoria).intro} />
+  const cidades = await listCategoryCities(categoria.id).catch(() => [])
+  return (
+    <>
+      <Explorar searchParams={Promise.resolve({ ...sp, categoryId: categoria.id })} viaSlug intro={categorySeoText(categoria).intro} />
+      <CategoryCityLinks categoria={categoria} cidades={cidades} titulo={`Alugar ${categoria.name.toLowerCase()} por cidade`} />
+    </>
+  )
 }
