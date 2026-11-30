@@ -45,6 +45,9 @@ const DIVERGENCIAS_CONHECIDAS: Record<string, { texto: string; motivo: string }[
     { texto: "Painel Admin", motivo: "O admin é cookie-only e não existe no app — ver feedback-auth-cookie-only-mobile-401." },
     { texto: "Tema", motivo: "O app troca tema pelo ThemeToggle no cabeçalho, não por item de menu." },
   ],
+  "components/layout/AppFooter.tsx": [
+    { texto: "Blog", motivo: "O blog é conteúdo de SEO do site (/blog); o app não tem tela de blog, então o link do rodapé não se transcreve." },
+  ],
   "components/layout/AppHeader.tsx": [
     {
       texto: "Use Mais. Possua Menos.",

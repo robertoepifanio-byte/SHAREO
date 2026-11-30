@@ -5,6 +5,7 @@ import { canonicalStorePath } from "@/lib/store-url"
 import { canonicalCategoryPath } from "@/lib/category-url"
 import { canonicalCategoryCityPath, listCategoryCities } from "@/lib/category-city"
 import { APP_URL } from "@/lib/app-url"
+import { BLOG_POSTS, blogPostPath } from "@/lib/blog"
 
 export const dynamic = "force-dynamic"
 
@@ -99,5 +100,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority:        0.6,
   }))
 
-  return [...staticRoutes, ...categoryRoutes, ...categoryCityRoutes, ...itemRoutes, ...lojaRoutes]
+  const blogRoutes: MetadataRoute.Sitemap = [
+    { url: `${BASE}/blog`, lastModified: new Date(BLOG_POSTS.reduce((m, p) => (p.updated > m ? p.updated : m), "")), changeFrequency: "weekly", priority: 0.5 },
+    ...BLOG_POSTS.map((p) => ({
+      url:             `${BASE}${blogPostPath(p)}`,
+      lastModified:    new Date(p.updated),
+      changeFrequency: "monthly" as const,
+      priority:        0.6,
+    })),
+  ]
+
+  return [...staticRoutes, ...blogRoutes, ...categoryRoutes, ...categoryCityRoutes, ...itemRoutes, ...lojaRoutes]
 }
