@@ -85,8 +85,11 @@ const orgJsonLd = {
   url:          BASE,
   logo:         `${BASE}/logos/shareo-logo.png`,
   description:  "Marketplace de economia circular para aluguel local de itens em todo o Brasil.",
-  // Só perfis oficiais confirmados pelo fundador; Instagram e LinkedIn entram quando ele enviar as URLs.
-  sameAs:       ["https://www.youtube.com/@shareomarketplace"],
+  // Só perfis oficiais confirmados pelo fundador; Instagram entra quando ele enviar as URLs.
+  sameAs:       [
+    "https://www.youtube.com/@shareomarketplace",
+    "https://www.linkedin.com/in/shareo-marketplace-8b5152419/",
+  ],
   contactPoint: {
     "@type":       "ContactPoint",
     contactType:   "customer service",
