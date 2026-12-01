@@ -115,6 +115,13 @@ overrides:
   # (build CSS). A GHSA-rj75 exige 7.x, que o tailwind 3 não aceita: fica.
   "postcss-selector-parser@6": "^6.1.3"
 
+  # ── 2026-12-01 ─────────────────────────────────────────────────────────────
+  # cross-spawn (GHSA-ghv9-86vm-4v8m — critical, command injection ao spawnar
+  # .bat/.cmd no Windows) >=7.0.0 <7.1.0, ~100 caminhos via eslint/jest/expo.
+  # Reprovava o `pnpm audit --audit-level=critical` do CI em todo PR. Patch
+  # dentro do 7.x, escopado ao major 7.
+  "cross-spawn@7": "^7.1.0"
+
 allowBuilds:
   '@prisma/client': true
   '@prisma/engines': true
