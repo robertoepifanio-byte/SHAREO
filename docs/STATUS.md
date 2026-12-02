@@ -1,5 +1,16 @@
 # ShareO — Status do Projeto
 
+**Atualizado em**: 2026-11-30 — **🔐 Produção em `web-v1.14.22` (`7bba0ce9`): `AUTH_SECRET` fail-closed e `next` 15.5.29.**
+
+- **[#578](https://github.com/robertoepifanio-byte/SHAREO/pull/578):** `lib/auth-secret.ts` (`authSecretKey()`) recusa operar sem `AUTH_SECRET`, em vez de assinar/verificar JWT com chave vazia. Usado no `middleware`, em `resolveUserId` e nas rotas mobile de login/refresh; sem o secret, a requisição recebe 401. Testes unitários com JWT HS256 assinado com chave vazia (rejeitado) e 401 no middleware.
+- **[#612](https://github.com/robertoepifanio-byte/SHAREO/pull/612):** `next` 15.5.28 → 15.5.29 na raiz e em `apps/campanha` (3 advisories moderados).
+- **Evidência:** staging (deploy + E2E de regressão verdes, `/api/health` em `7bba0ce9`); produção (run 46539495269 verde, `www.shareo.com.br/api/health` healthy em `7bba0ce9`, `noindex:false`); Bearer inválido → 401 em staging e produção.
+- **SEO do mesmo dia:** `web-v1.14.19` a `web-v1.14.21` (#613–#618: sitemap com `lastmod`, páginas categoria+cidade, `/blog`, `sameAs` com 4 perfis), verificados em www.
+- **Marketing:** Shorts S01–S06 e a pronúncia de "ShareO" e "barraca" aprovados pelo Raimundo (confirmado em 01/12/2026); agendamento adiado a pedido do Roberto.
+- **Em aberto:** parecer do GTM; Search Console (Inspeção de URL).
+
+---
+
 **Atualizado em**: 2026-09-29 (D-2) — **🛡️ Pentest ativo (Strix) em staging e produção: 0 vulnerabilidades exploráveis confirmadas. 6 achados de hardening corrigidos, produção redeployada em `387f1115`.**
 
 Revisão de segurança em duas camadas antes do go-live. **11/09 — revisão estática (OWASP Top 10):** 3 achados corrigidos e deployados (commit `64425f5`) — token de reset de senha em texto puro no banco, HTML de usuário não escapado em e-mails transacionais, `title`/`description` de item sem sanitização.
