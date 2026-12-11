@@ -1,6 +1,7 @@
 // Config de client do @sentry/nextjs v9+ (antes: sentry.client.config.ts).
 import * as Sentry from "@sentry/nextjs"
 import { scrubEvent } from "@/lib/sentry-scrub"
+import { isInjectedScriptEvent } from "@/lib/sentry-noise"
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
@@ -27,6 +28,8 @@ Sentry.init({
   ],
   beforeSend(event) {
     if (process.env.NODE_ENV === "test") return null
+    // Script injetado inline (extensao) - o denyUrls nao pega. Ver lib/sentry-noise.ts.
+    if (isInjectedScriptEvent(event)) return null
     return scrubEvent(event)
   },
 })
